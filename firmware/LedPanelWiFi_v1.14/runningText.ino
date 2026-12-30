@@ -309,9 +309,7 @@ void fillString(const String& text) {
     restTextOffset = ((pWIDTH - restTextWidth) / 2);
   }
 
-  uint8_t passes = 0;
   while (true) {
-    if (++passes > 40) return "";   // защита от зацикливания ссылок между строками
 
     // Для режима ночной бегущей строки - все цвета игнорировать, рисовать цветом ночных часов
     if (isNightClock) {
@@ -1683,7 +1681,10 @@ String processDateMacrosInText(const String& text) {
   int8_t   wd = weekday();    // day of the week, Sunday is day 0
   if (wd == 0) wd = 7;        // Sunday is day 7, Monday is day 1;
 
+  uint8_t passes = 0;
   while (true) {
+    if (++passes > 40) return "";   // защита от зацикливания ссылок между строками
+
     // {D} - отображать текущее время в формате 'HH:mm'
     idx = textLine.indexOf("{D}");
     if (idx >= 0) {
