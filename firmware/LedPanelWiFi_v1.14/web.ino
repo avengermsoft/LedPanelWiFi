@@ -33,7 +33,8 @@ void handleNotFound(AsyncWebServerRequest *request) {
 // --------------- WEB-SOCKET CALLBACK ----------------
 
 void handleWebSocketMessage(void *arg, uint8_t *data, size_t len, AsyncWebSocketClient *client) {
-  if (client == nullptr) return;
+  if (client == nullptr || arg == nullptr || data == nullptr) return;
+
   // обрабатываем получаемые сообщения
   AwsFrameInfo *info = (AwsFrameInfo*)arg;
   if (info->final && info->index == 0 && info->len == len && info->opcode == WS_TEXT) {
@@ -51,21 +52,31 @@ void handleWebSocketMessage(void *arg, uint8_t *data, size_t len, AsyncWebSocket
       return;
     }
 
-    String event(docRx["e"].as<const char*>());
-    String command(docRx["d"].as<const char*>());
+    bool isCommand = docRx["e"] == "cmd";
+    String command;
+    if (isCommand) command = docRx["d"] | "";
     WEB_UNLOCK();
 
-    if (event == "cmd" && command.length() > 0) {
+    if (isCommand && command.length() > 0) {
       // В одном сообщении может быть несколько команд. Каждая команда начинается с '$' и заканчивается ';'/ Пробелы между ';' и '$' НЕ допускаются.
-      command.replace("\n", "~");
-      command.replace(";$", "\n");
-      uint32_t count = CountTokens(command, '\n');
-      String cmd; cmd.reserve(IN_CMD_SIZE);
+      String cmd;
+      cmd.reserve(IN_CMD_SIZE);
 
-      for (uint16_t i = 1; i <= count; i++) {
+      String key;
+      key.reserve(6);
 
-        cmd = GetToken(command, i, '\n');
-        cmd.replace('~', '\n');
+      int start = 0;
+      int commandLen = command.length();
+
+      while (start <= commandLen) {
+        int pos = command.indexOf(";$", start);
+        int end = (pos >= 0) ? pos : commandLen;
+
+        cmd = command.substring(start, end);
+
+        if (pos >= 0) start = pos + 2;
+        else start = commandLen + 1;
+
         cmd.trim();
 
         // (2) Отсечь пустые и вырожденные токены ДО восстановления '$' / ';'
@@ -99,22 +110,26 @@ void handleWebSocketMessage(void *arg, uint8_t *data, size_t len, AsyncWebSocket
               printMemoryInfo();
             }
             // Добавить ключи в список изменившихся параметров, чьи новые значения необходимо отправить на сервер
-            cmd.replace("$6 7|","");
-            cmd.replace(' ','|');
-            int16_t pos_start = 0;
-            int16_t pos_end = cmd.indexOf('|', pos_start);
-            int16_t len = cmd.length();
-            String key; key.reserve(6);
-            if (pos_end < 0) pos_end = len;
-            while (pos_start < len && pos_end >= pos_start) {
-              if (pos_end > pos_start) {
-                key = cmd.substring(pos_start, pos_end);
+            cmd.replace("$6 7|", "");
+            cmd.replace(' ', '|');
+
+            int keyStart = 0;
+            int keyEnd;
+            int cmdLen = cmd.length();
+
+            while ((keyEnd = cmd.indexOf('|', keyStart)) >= 0) {
+              if (keyEnd > keyStart) {
+                key = cmd.substring(keyStart, keyEnd);
                 if (key.length() > 0) addKeyToChanged(key);
               }
-              pos_start = pos_end + 1;
-              pos_end = cmd.indexOf('|', pos_start);
-              if (pos_end < 0) pos_end = len;
+              keyStart = keyEnd + 1;
             }
+
+            if (keyStart < cmdLen) {
+              key = cmd.substring(keyStart);
+              if (key.length() > 0) addKeyToChanged(key);
+            }
+
           } else {
             // Поместить пришедшую команду в очередь обработки
             WEB_LOCK();
@@ -126,7 +141,10 @@ void handleWebSocketMessage(void *arg, uint8_t *data, size_t len, AsyncWebSocket
             }
             WEB_UNLOCK();
             if (!queued) {
-              DEBUG(F("Переполнение очереди входящих команд - ")); DEBUG(QSIZE_IN); DEBUG(F("; ")); DEBUGLN(cmd);
+              DEBUG(F("Переполнение очереди входящих команд - "));
+              DEBUG(QSIZE_IN);
+              DEBUG(F("; "));
+              DEBUGLN(cmd);
               printMemoryInfo();
             }
           }

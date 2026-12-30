@@ -426,12 +426,7 @@ void doEffectWithOverlay(uint8_t aMode) {
   needShowText = (showTextNow && textOvEn) || (aMode == MC_TEXT);
   needShowScreen |= (needShowClock || needShowCalendar || needShowTemperature);
 
-  // Если нужно выводить текст бегущей строки - рассчитать его позицию относительно текста экрана.
-  // Прямоугольник во всю ширину экрана, высота прямоугольника - высота буквы шрифта.
-  // При расчете учитывается заданное смещение относительно горизонтального центра экрана - textOffsetY
-  if (needShowText) {
-    calcTextRectangle();                                 // Вычислить позицию и размеры блока под оверлей бегущей строки
-  }
+  // Fix: убран дублирующий вызов calcTextRectangle() — он уже выполняется внутри if (needShowScreen) прямо перед saveTextOverlay()
 
   if (needShowScreen) {
 
@@ -483,10 +478,13 @@ void doEffectWithOverlay(uint8_t aMode) {
           }
           shiftClockPosition(clockOffsetX + shiftXc, clockOffsetY + shiftY);       CLOCK_X += (clockOffsetX + shiftXc);
           shiftTemperaturePosition(clockOffsetX + shiftXt, clockOffsetY - shiftY); TEMP_X  += (clockOffsetX + shiftXt);
+
           // Иногда при некоторых сочетаниях значений часов и температуры - температура оказывается не дотянута до правого края часов
           // Если позиция правого края часов и температуры не совпадают - сдвинуть часы еще на позицию вправо
-          while (clockX + clockW > temperatureX + temperatureW) shiftTemperaturePosition(1, 0);
-          while (clockX + clockW < temperatureX + temperatureW) shiftClockPosition(1, 0);
+          // Fix: прямой расчёт разницы вместо пошагового while (исключает переполнение int8_t на ширине 128)
+          int16_t diffRight = (int16_t)(clockX + clockW) - (int16_t)(temperatureX + temperatureW);
+          if (diffRight > 0) shiftTemperaturePosition((int8_t)diffRight, 0);
+          else if (diffRight < 0) shiftClockPosition((int8_t)(-diffRight), 0);
         } else {
 
           // Температура одновременно с часами, температура СПРАВА ОТ ЧАСОВ
@@ -930,7 +928,8 @@ void prevModeHandler() {
 
 void setTimersForMode(uint8_t aMode) {
 
-  if (!(aMode == MC_TEXT || aMode == MC_CLOCK)) {
+  // Fix: добавлен MC_FILL_COLOR, иначе ветка else if ниже была недостижимой
+  if (!(aMode == MC_TEXT || aMode == MC_CLOCK || aMode == MC_FILL_COLOR)) {
     uint8_t efSpeed = getEffectSpeedValue(aMode);
     if (efSpeed == 0) efSpeed = 1;
     // Эти режимы смотрятся (работают) только на максимальной скорости;
