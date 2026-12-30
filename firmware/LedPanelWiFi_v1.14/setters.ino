@@ -862,6 +862,7 @@ void set_alarmDuration(uint8_t value) {
 
 // AT alarmHour[], alarmMinute[]
 void set_alarmTime(uint8_t wd, uint8_t hour_value, uint8_t minute_value) {
+  if (wd < 1 || wd > 7) return;
   uint8_t old_hour   = getAlarmHour(wd);
   uint8_t old_minute = getAlarmMinute(wd);
   if (old_hour == hour_value && old_minute == minute_value) return;

@@ -949,7 +949,7 @@ void shiftDiag() {
 String padRight(const String &str, uint8_t cnt) {
   uint16_t len = str.length();
   if (len >= cnt) return str;
-  char data[cnt + 1];
+  char data[(uint16_t)cnt + 1];
   memset(data, ' ', cnt);
   data[cnt] = '\0';
   strcpy(data, str.c_str());
@@ -960,7 +960,7 @@ String padRight(const String &str, uint8_t cnt) {
 String padLeft(const String &str, uint8_t cnt) {
   uint16_t len = str.length();
   if (len >= cnt) return str;
-  char data[cnt + 1];
+  char data[(uint16_t)cnt + 1];
   memset(data, ' ', cnt);
   data[cnt] = '\0';
   strcpy(&data[cnt - len], str.c_str());
